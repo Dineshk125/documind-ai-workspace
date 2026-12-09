@@ -5,6 +5,48 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <title>DocuMind AI — Hybrid PDF & Agent Workspace</title>
     <script src="https://cdn.tailwindcss.com"></script>
+    <script src="https://cdn.jsdelivr.net/npm/marked/marked.min.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/dompurify@3.1.6/dist/purify.min.js"></script>
+    <style>
+      .markdown-body p {
+        margin-bottom: 0.5rem;
+      }
+      .markdown-body p:last-child {
+        margin-bottom: 0;
+      }
+      .markdown-body ul {
+        list-style-type: disc;
+        padding-left: 1.25rem;
+        margin-bottom: 0.5rem;
+      }
+      .markdown-body ol {
+        list-style-type: decimal;
+        padding-left: 1.25rem;
+        margin-bottom: 0.5rem;
+      }
+      .markdown-body code {
+        background: #1e293b;
+        padding: 0.15rem 0.35rem;
+        border-radius: 0.25rem;
+        font-size: 0.85em;
+      }
+      .markdown-body pre {
+        background: #0f172a;
+        border: 1px solid #334155;
+        padding: 0.75rem;
+        border-radius: 0.5rem;
+        overflow-x: auto;
+        margin: 0.5rem 0;
+      }
+      .markdown-body pre code {
+        background: transparent;
+        padding: 0;
+      }
+      .markdown-body strong {
+        color: #f8fafc;
+        font-weight: 600;
+      }
+    </style>
   </head>
   <body
     class="bg-slate-950 text-slate-100 h-screen flex flex-col md:flex-row overflow-hidden"
@@ -195,7 +237,12 @@
             : "max-w-2xl bg-slate-900 border border-slate-800 text-slate-100 rounded-2xl px-4 py-3 text-sm whitespace-pre-wrap space-y-2";
 
         const contentDiv = document.createElement("div");
-        contentDiv.innerText = text;
+        if (role === "ai") {
+          contentDiv.className = "markdown-body leading-relaxed";
+          contentDiv.innerHTML = DOMPurify.sanitize(marked.parse(text));
+        } else {
+          contentDiv.innerText = text;
+        }
         bubble.appendChild(contentDiv);
 
         if (role === "ai" && (tools.length > 0 || model)) {
