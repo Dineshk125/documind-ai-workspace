@@ -6,4 +6,4 @@ pydantic
 chromadb
 pypdf
 python-multipart
-aiosqlite
+asyncpg
