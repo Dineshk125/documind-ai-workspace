@@ -1,0 +1,5 @@
+venv/
+.env
+__pycache__/
+chat_memory.db
+capstone_chroma_db/
