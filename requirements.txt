@@ -1,0 +1,9 @@
+fastapi
+uvicorn[standard]
+google-genai
+python-dotenv
+pydantic
+chromadb
+pypdf
+python-multipart
+aiosqlite
