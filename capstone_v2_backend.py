@@ -11,6 +11,14 @@ from google import genai
 from google.genai import types
 from google.genai.errors import APIError
 from fastapi.responses import FileResponse
+from fastapi import Depends
+from auth_utils import (
+    hash_password,
+    verify_password,
+    create_access_token,
+    get_current_user,
+)
+from db_memory import create_user, get_user_by_email
 from db_memory import (
     init_db,
     save_message,
@@ -47,10 +55,34 @@ async def serve_frontend():
     return FileResponse("capstone_frontend.html")
 
 
-@app.get("/api/sessions")
-async def get_all_sessions():
-    """Sidebar ke liye sabhi saved chat sessions return karta hai."""
-    return {"sessions": await list_sessions()}
+class AuthRequest(BaseModel):
+    email: str = Field(..., min_length=5, max_length=120)
+    password: str = Field(..., min_length=6, max_length=100)
+
+
+@app.post("/api/auth/signup")
+async def signup(req: AuthRequest):
+    hashed = hash_password(req.password)
+    user = await create_user(req.email, hashed)
+    if not user:
+        raise HTTPException(status_code=400, detail="Ye email pehle se registered hai.")
+    token = create_access_token(user["id"], user["email"])
+    return {"access_token": token, "token_type": "bearer", "email": user["email"]}
+
+
+@app.post("/api/auth/login")
+async def login(req: AuthRequest):
+    user = await get_user_by_email(req.email)
+    if not user or not verify_password(req.password, user["password_hash"]):
+        raise HTTPException(status_code=401, detail="Galat email ya password.")
+    token = create_access_token(user["id"], user["email"])
+    return {"access_token": token, "token_type": "bearer", "email": user["email"]}
+
+
+@app.get("/api/auth/me")
+async def get_me(current_user: dict = Depends(get_current_user)):
+    """Test endpoint: Sirf valid JWT token wale user ko hi access milega."""
+    return {"logged_in_as": current_user}
 
 
 # --- 1. CHROMADB SETUP ---
@@ -137,7 +169,10 @@ class ChatResponse(BaseModel):
 
 # --- 4. ENDPOINTS ---
 @app.post("/api/upload-pdf")
-async def upload_pdf(file: UploadFile = File(...)):
+async def upload_pdf(
+    file: UploadFile = File(...), current_user: dict = Depends(get_current_user)
+):
+    # ... (baaki PDF upload code bilkul same rahega) ...
     if not file.filename.lower().endswith(".pdf"):
         raise HTTPException(status_code=400, detail="Sirf .pdf file hi upload karein.")
 
@@ -161,17 +196,29 @@ async def upload_pdf(file: UploadFile = File(...)):
     return {"message": f"'{file.filename}' ready hai ({len(chunks)} chunks indexed)!"}
 
 
+@app.get("/api/sessions")
+async def get_all_sessions(current_user: dict = Depends(get_current_user)):
+    return {"sessions": await list_sessions(current_user["user_id"])}
+
+
 @app.get("/api/chat/{session_id}/history")
-async def fetch_history(session_id: str):
-    """Browser refresh hone par purani chat history wapas bhejta hai."""
-    messages = await get_ui_history(session_id)
+async def fetch_history(
+    session_id: str, current_user: dict = Depends(get_current_user)
+):
+    messages = await get_ui_history(current_user["user_id"], session_id)
     return {"session_id": session_id, "messages": messages}
 
 
 @app.post("/api/chat", response_model=ChatResponse)
-async def workspace_chat(request: ChatRequest):
-    await save_message(request.session_id, "user", request.message)
-    recent_history = await get_recent_history(request.session_id, limit=10)
+async def workspace_chat(
+    request: ChatRequest, current_user: dict = Depends(get_current_user)
+):
+    uid = current_user["user_id"]
+    await save_message(uid, request.session_id, "user", request.message)
+    recent_history = await get_recent_history(uid, request.session_id, limit=10)
+
+    # ... (Gemini config & fallback loop same rahega, bas save_message mein uid pass karein) ...
+    # await save_message(uid, request.session_id, "model", reply_text)
 
     config = types.GenerateContentConfig(
         system_instruction=(
@@ -212,6 +259,6 @@ async def workspace_chat(request: ChatRequest):
 
 
 @app.delete("/api/chat/{session_id}")
-async def reset_memory(session_id: str):
-    await clear_session_history(session_id)
+async def reset_memory(session_id: str, current_user: dict = Depends(get_current_user)):
+    await clear_session_history(current_user["user_id"], session_id)
     return {"status": "cleared"}

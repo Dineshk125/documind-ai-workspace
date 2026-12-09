@@ -51,6 +51,58 @@
   <body
     class="bg-slate-950 text-slate-100 h-screen flex flex-col md:flex-row overflow-hidden"
   >
+    <!-- LOGIN / SIGNUP OVERLAY -->
+    <div
+      id="authModal"
+      class="fixed inset-0 bg-slate-950/95 backdrop-blur-sm z-50 flex items-center justify-center p-4"
+    >
+      <div
+        class="w-full max-w-sm bg-slate-900 border border-slate-800 rounded-2xl p-6 space-y-4 shadow-2xl"
+      >
+        <div>
+          <h2 id="authTitle" class="text-xl font-bold text-blue-400">
+            Login to DocuMind AI
+          </h2>
+          <p class="text-xs text-slate-400 mt-1">
+            Apni private chats aur PDFs access karein.
+          </p>
+        </div>
+
+        <form id="authForm" class="space-y-3">
+          <input
+            id="authEmail"
+            type="email"
+            placeholder="Email address"
+            required
+            class="w-full bg-slate-800 border border-slate-700 rounded-xl px-3.5 py-2.5 text-sm text-white focus:outline-none focus:border-blue-500"
+          />
+          <input
+            id="authPassword"
+            type="password"
+            placeholder="Password (min 6 chars)"
+            minlength="6"
+            required
+            class="w-full bg-slate-800 border border-slate-700 rounded-xl px-3.5 py-2.5 text-sm text-white focus:outline-none focus:border-blue-500"
+          />
+          <p id="authError" class="text-xs text-red-400 hidden"></p>
+          <button
+            id="authSubmitBtn"
+            type="submit"
+            class="w-full bg-blue-600 hover:bg-blue-500 py-2.5 rounded-xl text-sm font-semibold transition"
+          >
+            Login
+          </button>
+        </form>
+
+        <button
+          onclick="toggleAuthMode()"
+          id="authToggleBtn"
+          class="w-full text-xs text-slate-400 hover:text-blue-400 transition"
+        >
+          Account nahi hai? Sign up karein
+        </button>
+      </div>
+    </div>
     <!-- LEFT SIDEBAR: PDF Knowledge Base & Memory Controls -->
     <aside
       class="w-full md:w-80 bg-slate-900 border-b md:border-b-0 md:border-r border-slate-800 p-5 flex flex-col justify-between gap-4"
@@ -116,6 +168,18 @@
       >
         Clear Chat Memory
       </button>
+      <div class="space-y-2">
+        <p
+          id="userEmailBadge"
+          class="text-[11px] text-slate-400 truncate px-1"
+        ></p>
+        <button
+          onclick="logout()"
+          class="w-full bg-slate-800 hover:bg-slate-700 border border-slate-700 text-slate-300 py-2 rounded-xl text-xs font-semibold transition"
+        >
+          Logout
+        </button>
+      </div>
     </aside>
 
     <!-- RIGHT MAIN PANEL: Chat Area -->
@@ -333,6 +397,84 @@
       async function clearMemory() {
         await fetch(`${API_BASE}/api/chat/${SESSION_ID}`, { method: "DELETE" });
         chatBox.innerHTML = `<div class="max-w-2xl bg-slate-900 border border-slate-800 rounded-2xl p-4 text-sm text-amber-300">Memory clear kar di gayi hai! Nayi chat shuru karein.</div>`;
+      }
+
+      let AUTH_TOKEN = localStorage.getItem("documind_token");
+      let USER_EMAIL = localStorage.getItem("documind_email");
+      let isSignupMode = false;
+
+      function authHeaders(isJson = true) {
+        const headers = {};
+        if (isJson) headers["Content-Type"] = "application/json";
+        if (AUTH_TOKEN) headers["Authorization"] = `Bearer ${AUTH_TOKEN}`;
+        return headers;
+      }
+
+      function toggleAuthMode() {
+        isSignupMode = !isSignupMode;
+        document.getElementById("authTitle").innerText = isSignupMode
+          ? "Create DocuMind Account"
+          : "Login to DocuMind AI";
+        document.getElementById("authSubmitBtn").innerText = isSignupMode
+          ? "Sign Up"
+          : "Login";
+        document.getElementById("authToggleBtn").innerText = isSignupMode
+          ? "Pehle se account hai? Login karein"
+          : "Account nahi hai? Sign up karein";
+      }
+
+      function updateAuthUI() {
+        const modal = document.getElementById("authModal");
+        if (AUTH_TOKEN) {
+          modal.classList.add("hidden");
+          document.getElementById("userEmailBadge").innerText =
+            "👤 " + (USER_EMAIL || "");
+          loadPreviousHistory();
+          loadSessions();
+        } else {
+          modal.classList.remove("hidden");
+        }
+      }
+
+      document
+        .getElementById("authForm")
+        .addEventListener("submit", async (e) => {
+          e.preventDefault();
+          const email = document.getElementById("authEmail").value.trim();
+          const password = document.getElementById("authPassword").value;
+          const errEl = document.getElementById("authError");
+          errEl.classList.add("hidden");
+
+          const endpoint = isSignupMode
+            ? "/api/auth/signup"
+            : "/api/auth/login";
+          try {
+            const res = await fetch(`${API_BASE}${endpoint}`, {
+              method: "POST",
+              headers: { "Content-Type": "application/json" },
+              body: JSON.stringify({ email, password }),
+            });
+            const data = await res.json();
+            if (!res.ok) throw new Error(data.detail || "Auth failed");
+
+            AUTH_TOKEN = data.access_token;
+            USER_EMAIL = data.email;
+            localStorage.setItem("documind_token", AUTH_TOKEN);
+            localStorage.setItem("documind_email", USER_EMAIL);
+            updateAuthUI();
+          } catch (err) {
+            errEl.innerText = err.message;
+            errEl.classList.remove("hidden");
+          }
+        });
+
+      function logout() {
+        localStorage.removeItem("documind_token");
+        localStorage.removeItem("documind_email");
+        AUTH_TOKEN = null;
+        USER_EMAIL = null;
+        chatBox.innerHTML = "";
+        updateAuthUI();
       }
     </script>
   </body>
