@@ -11,13 +11,13 @@ from google import genai
 from google.genai import types
 from google.genai.errors import APIError
 from fastapi.responses import FileResponse
-
 from db_memory import (
     init_db,
     save_message,
     get_recent_history,
     clear_session_history,
     get_ui_history,
+    list_sessions,
 )
 
 load_dotenv()
@@ -45,6 +45,12 @@ app.add_middleware(
 @app.get("/")
 async def serve_frontend():
     return FileResponse("capstone_frontend.html")
+
+
+@app.get("/api/sessions")
+async def get_all_sessions():
+    """Sidebar ke liye sabhi saved chat sessions return karta hai."""
+    return {"sessions": await list_sessions()}
 
 
 # --- 1. CHROMADB SETUP ---

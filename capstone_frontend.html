@@ -46,20 +46,24 @@
           <p id="uploadStatus" class="text-xs text-emerald-400 hidden"></p>
         </div>
 
-        <!-- Active Capabilities Info -->
-        <div
-          class="bg-slate-950/40 border border-slate-800/80 rounded-xl p-3.5 space-y-1.5 text-xs text-slate-400"
-        >
-          <p class="font-semibold text-slate-300">Active Agent Tools:</p>
-          <p>
-            • <code class="text-blue-400">search_uploaded_pdf</code> (ChromaDB
-            RAG)
+        <!-- New Chat Button & Saved Sessions List -->
+        <div class="flex-1 flex flex-col min-h-0 space-y-2">
+          <button
+            onclick="createNewChat()"
+            class="w-full bg-blue-600 hover:bg-blue-500 text-white py-2 rounded-xl text-xs font-semibold transition"
+          >
+            + New Chat
+          </button>
+
+          <p
+            class="text-[11px] font-semibold uppercase tracking-wider text-slate-400 pt-2"
+          >
+            Recent Chats
           </p>
-          <p>
-            • <code class="text-emerald-400">get_current_datetime</code> (Live
-            Clock)
-          </p>
-          <p>• Session Memory (Last 10 turns)</p>
+          <div
+            id="sessionsList"
+            class="flex-1 overflow-y-auto space-y-1.5 pr-1"
+          ></div>
         </div>
       </div>
 
@@ -119,6 +123,45 @@
       }
 
       const chatBox = document.getElementById("chatBox");
+      async function loadSessions() {
+        try {
+          const res = await fetch(`${API_BASE}/api/sessions`);
+          const data = await res.json();
+          const listEl = document.getElementById("sessionsList");
+          listEl.innerHTML = "";
+
+          (data.sessions || []).forEach((s) => {
+            const btn = document.createElement("button");
+            const isActive = s.session_id === SESSION_ID;
+            btn.className = `w-full text-left px-3 py-2 rounded-lg text-xs truncate transition ${
+              isActive
+                ? "bg-slate-800 text-blue-400 border border-slate-700 font-semibold"
+                : "text-slate-300 hover:bg-slate-800/60"
+            }`;
+            btn.innerText = s.title;
+            btn.onclick = () => switchSession(s.session_id);
+            listEl.appendChild(btn);
+          });
+        } catch (err) {
+          console.log("Sessions load skipped:", err.message);
+        }
+      }
+
+      async function switchSession(newSessionId) {
+        SESSION_ID = newSessionId;
+        localStorage.setItem("documind_session_id", SESSION_ID);
+        chatBox.innerHTML = "";
+        await loadPreviousHistory();
+        await loadSessions();
+      }
+
+      function createNewChat() {
+        SESSION_ID =
+          "user_session_" + Math.random().toString(36).substring(2, 9);
+        localStorage.setItem("documind_session_id", SESSION_ID);
+        chatBox.innerHTML = `<div class="max-w-2xl bg-slate-900 border border-slate-800 rounded-2xl p-4 text-sm text-slate-300">Nayi chat shuru ho gayi hai! Koi bhi sawal puchein.</div>`;
+        loadSessions();
+      }
 
       // 2. Page load hote hi SQLite DB se purani chat screen par dikhao
       async function loadPreviousHistory() {
@@ -136,8 +179,10 @@
         }
       }
 
-      window.addEventListener("DOMContentLoaded", loadPreviousHistory);
-
+      window.addEventListener("DOMContentLoaded", () => {
+        loadPreviousHistory();
+        loadSessions();
+      });
       function appendMessage(role, text, tools = [], model = "") {
         const wrapper = document.createElement("div");
         wrapper.className =

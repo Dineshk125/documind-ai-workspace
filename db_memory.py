@@ -69,3 +69,25 @@ async def get_ui_history(session_id: str) -> list[dict]:
         )
         rows = await cursor.fetchall()
     return [{"role": role, "content": content} for role, content in rows]
+
+
+# 6. Sabhi chat sessions ki list nikalna (Sidebar ke liye)
+async def list_sessions() -> list[dict]:
+    async with aiosqlite.connect(DB_PATH) as db:
+        cursor = await db.execute("""
+            SELECT session_id,
+                   MIN(CASE WHEN role = 'user' THEN content END) AS title,
+                   MAX(id) AS last_msg_id
+            FROM messages
+            GROUP BY session_id
+            ORDER BY last_msg_id DESC
+        """)
+        rows = await cursor.fetchall()
+
+    sessions = []
+    for session_id, title, _ in rows:
+        clean_title = (title or "New Chat").strip()
+        if len(clean_title) > 32:
+            clean_title = clean_title[:32] + "..."
+        sessions.append({"session_id": session_id, "title": clean_title})
+    return sessions
