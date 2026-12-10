@@ -216,198 +216,38 @@
         </button>
       </form>
     </main>
-
     <script>
       const API_BASE = "";
-
-      // 1. localStorage se same SESSION_ID wapas lo (nayi tab par bhi memory nahi udegi!)
-      let SESSION_ID = localStorage.getItem("documind_session_id");
-      if (!SESSION_ID) {
-        SESSION_ID =
-          "user_session_" + Math.random().toString(36).substring(2, 9);
-        localStorage.setItem("documind_session_id", SESSION_ID);
-      }
-
       const chatBox = document.getElementById("chatBox");
-      async function loadSessions() {
-        try {
-          const res = await fetch(`${API_BASE}/api/sessions`);
-          const data = await res.json();
-          const listEl = document.getElementById("sessionsList");
-          listEl.innerHTML = "";
-
-          (data.sessions || []).forEach((s) => {
-            const btn = document.createElement("button");
-            const isActive = s.session_id === SESSION_ID;
-            btn.className = `w-full text-left px-3 py-2 rounded-lg text-xs truncate transition ${
-              isActive
-                ? "bg-slate-800 text-blue-400 border border-slate-700 font-semibold"
-                : "text-slate-300 hover:bg-slate-800/60"
-            }`;
-            btn.innerText = s.title;
-            btn.onclick = () => switchSession(s.session_id);
-            listEl.appendChild(btn);
-          });
-        } catch (err) {
-          console.log("Sessions load skipped:", err.message);
-        }
-      }
-
-      async function switchSession(newSessionId) {
-        SESSION_ID = newSessionId;
-        localStorage.setItem("documind_session_id", SESSION_ID);
-        chatBox.innerHTML = "";
-        await loadPreviousHistory();
-        await loadSessions();
-      }
-
-      function createNewChat() {
-        SESSION_ID =
-          "user_session_" + Math.random().toString(36).substring(2, 9);
-        localStorage.setItem("documind_session_id", SESSION_ID);
-        chatBox.innerHTML = `<div class="max-w-2xl bg-slate-900 border border-slate-800 rounded-2xl p-4 text-sm text-slate-300">Nayi chat shuru ho gayi hai! Koi bhi sawal puchein.</div>`;
-        loadSessions();
-      }
-
-      // 2. Page load hote hi SQLite DB se purani chat screen par dikhao
-      async function loadPreviousHistory() {
-        try {
-          const res = await fetch(`${API_BASE}/api/chat/${SESSION_ID}/history`);
-          const data = await res.json();
-          if (data.messages && data.messages.length > 0) {
-            chatBox.innerHTML = ""; // Welcome message hata kar purani chat dikhao
-            data.messages.forEach((m) => {
-              appendMessage(m.role === "user" ? "user" : "ai", m.content);
-            });
-          }
-        } catch (err) {
-          console.log("History load skipped:", err.message);
-        }
-      }
-
-      window.addEventListener("DOMContentLoaded", () => {
-        loadPreviousHistory();
-        loadSessions();
-      });
-      function appendMessage(role, text, tools = [], model = "") {
-        const wrapper = document.createElement("div");
-        wrapper.className =
-          role === "user" ? "flex justify-end" : "flex justify-start";
-
-        const bubble = document.createElement("div");
-        bubble.className =
-          role === "user"
-            ? "max-w-xl bg-blue-600 text-white rounded-2xl px-4 py-3 text-sm whitespace-pre-wrap"
-            : "max-w-2xl bg-slate-900 border border-slate-800 text-slate-100 rounded-2xl px-4 py-3 text-sm whitespace-pre-wrap space-y-2";
-
-        const contentDiv = document.createElement("div");
-        if (role === "ai") {
-          contentDiv.className = "markdown-body leading-relaxed";
-          contentDiv.innerHTML = DOMPurify.sanitize(marked.parse(text));
-        } else {
-          contentDiv.innerText = text;
-        }
-        bubble.appendChild(contentDiv);
-
-        if (role === "ai" && (tools.length > 0 || model)) {
-          const metaDiv = document.createElement("div");
-          metaDiv.className =
-            "pt-2 border-t border-slate-800 flex flex-wrap gap-1.5 items-center text-[11px]";
-          if (model) {
-            metaDiv.innerHTML += `<span class="bg-slate-800 text-slate-400 px-2 py-0.5 rounded-md">${model}</span>`;
-          }
-          tools.forEach((t) => {
-            metaDiv.innerHTML += `<span class="bg-emerald-950 text-emerald-300 border border-emerald-800/60 px-2 py-0.5 rounded-md">🛠️ ${t}</span>`;
-          });
-          bubble.appendChild(metaDiv);
-        }
-
-        wrapper.appendChild(bubble);
-        chatBox.appendChild(wrapper);
-        chatBox.scrollTop = chatBox.scrollHeight;
-      }
-
-      async function uploadPDF() {
-        const fileInput = document.getElementById("pdfFileInput");
-        const statusEl = document.getElementById("uploadStatus");
-        const btn = document.getElementById("uploadBtn");
-
-        if (!fileInput.files.length) {
-          alert("Pehle koi .pdf file select karein!");
-          return;
-        }
-
-        const formData = new FormData();
-        formData.append("file", fileInput.files[0]);
-
-        btn.disabled = true;
-        btn.innerText = "Indexing PDF...";
-        statusEl.classList.add("hidden");
-
-        try {
-          const res = await fetch(`${API_BASE}/api/upload-pdf`, {
-            method: "POST",
-            body: formData,
-          });
-          const data = await res.json();
-          if (!res.ok) throw new Error(data.detail || "Upload failed");
-
-          statusEl.innerText = "✅ " + data.message;
-          statusEl.classList.remove("hidden");
-        } catch (err) {
-          alert("Error: " + err.message);
-        } finally {
-          btn.disabled = false;
-          btn.innerText = "Index PDF into ChromaDB";
-        }
-      }
-
-      document
-        .getElementById("chatForm")
-        .addEventListener("submit", async (e) => {
-          e.preventDefault();
-          const input = document.getElementById("msgInput");
-          const sendBtn = document.getElementById("sendBtn");
-          const message = input.value.trim();
-          if (!message) return;
-
-          appendMessage("user", message);
-          input.value = "";
-          sendBtn.disabled = true;
-          sendBtn.innerText = "...";
-
-          try {
-            const res = await fetch(`${API_BASE}/api/chat`, {
-              method: "POST",
-              headers: { "Content-Type": "application/json" },
-              body: JSON.stringify({ session_id: SESSION_ID, message }),
-            });
-            const data = await res.json();
-            if (!res.ok) throw new Error(data.detail || "Chat error");
-
-            appendMessage("ai", data.reply, data.tools_used, data.model_used);
-          } catch (err) {
-            appendMessage("ai", "❌ Error: " + err.message);
-          } finally {
-            sendBtn.disabled = false;
-            sendBtn.innerText = "Send";
-          }
-        });
-
-      async function clearMemory() {
-        await fetch(`${API_BASE}/api/chat/${SESSION_ID}`, { method: "DELETE" });
-        chatBox.innerHTML = `<div class="max-w-2xl bg-slate-900 border border-slate-800 rounded-2xl p-4 text-sm text-amber-300">Memory clear kar di gayi hai! Nayi chat shuru karein.</div>`;
-      }
 
       let AUTH_TOKEN = localStorage.getItem("documind_token");
       let USER_EMAIL = localStorage.getItem("documind_email");
       let isSignupMode = false;
+
+      let SESSION_ID = localStorage.getItem("documind_session_id");
+      if (!SESSION_ID || SESSION_ID === "null" || SESSION_ID === "undefined") {
+        SESSION_ID =
+          "user_session_" + Math.random().toString(36).substring(2, 9);
+        localStorage.setItem("documind_session_id", SESSION_ID);
+      }
 
       function authHeaders(isJson = true) {
         const headers = {};
         if (isJson) headers["Content-Type"] = "application/json";
         if (AUTH_TOKEN) headers["Authorization"] = `Bearer ${AUTH_TOKEN}`;
         return headers;
+      }
+
+      // Har protected API call ke liye wrapper: 401 aate hi auto-logout
+      async function apiFetch(url, options = {}) {
+        const res = await fetch(url, options);
+        if (res.status === 401) {
+          logout();
+          throw new Error(
+            "Session expire ya invalid hai. Dubara login karein.",
+          );
+        }
+        return res;
       }
 
       function toggleAuthMode() {
@@ -427,13 +267,22 @@
         const modal = document.getElementById("authModal");
         if (AUTH_TOKEN) {
           modal.classList.add("hidden");
-          document.getElementById("userEmailBadge").innerText =
-            "👤 " + (USER_EMAIL || "");
+          const badge = document.getElementById("userEmailBadge");
+          if (badge) badge.innerText = "👤 " + (USER_EMAIL || "");
           loadPreviousHistory();
           loadSessions();
         } else {
           modal.classList.remove("hidden");
         }
+      }
+
+      function logout() {
+        localStorage.removeItem("documind_token");
+        localStorage.removeItem("documind_email");
+        AUTH_TOKEN = null;
+        USER_EMAIL = null;
+        chatBox.innerHTML = "";
+        updateAuthUI();
       }
 
       document
@@ -468,14 +317,192 @@
           }
         });
 
-      function logout() {
-        localStorage.removeItem("documind_token");
-        localStorage.removeItem("documind_email");
-        AUTH_TOKEN = null;
-        USER_EMAIL = null;
-        chatBox.innerHTML = "";
-        updateAuthUI();
+      function appendMessage(role, text, tools = [], model = "") {
+        const wrapper = document.createElement("div");
+        wrapper.className =
+          role === "user" ? "flex justify-end" : "flex justify-start";
+
+        const bubble = document.createElement("div");
+        bubble.className =
+          role === "user"
+            ? "max-w-xl bg-blue-600 text-white rounded-2xl px-4 py-3 text-sm whitespace-pre-wrap"
+            : "max-w-2xl bg-slate-900 border border-slate-800 text-slate-100 rounded-2xl px-4 py-3 text-sm space-y-2";
+
+        const contentDiv = document.createElement("div");
+        if (role === "ai") {
+          contentDiv.className = "markdown-body leading-relaxed";
+          contentDiv.innerHTML = DOMPurify.sanitize(marked.parse(text));
+        } else {
+          contentDiv.innerText = text;
+        }
+        bubble.appendChild(contentDiv);
+
+        if (role === "ai" && (tools.length > 0 || model)) {
+          const metaDiv = document.createElement("div");
+          metaDiv.className =
+            "pt-2 border-t border-slate-800 flex flex-wrap gap-1.5 items-center text-[11px]";
+          if (model)
+            metaDiv.innerHTML += `<span class="bg-slate-800 text-slate-400 px-2 py-0.5 rounded-md">${model}</span>`;
+          tools.forEach((t) => {
+            metaDiv.innerHTML += `<span class="bg-emerald-950 text-emerald-300 border border-emerald-800/60 px-2 py-0.5 rounded-md">🛠️ ${t}</span>`;
+          });
+          bubble.appendChild(metaDiv);
+        }
+
+        wrapper.appendChild(bubble);
+        chatBox.appendChild(wrapper);
+        chatBox.scrollTop = chatBox.scrollHeight;
       }
+
+      async function loadPreviousHistory() {
+        try {
+          const res = await apiFetch(
+            `${API_BASE}/api/chat/${SESSION_ID}/history`,
+            {
+              headers: authHeaders(),
+            },
+          );
+          const data = await res.json();
+          chatBox.innerHTML = "";
+          if (data.messages && data.messages.length > 0) {
+            data.messages.forEach((m) =>
+              appendMessage(m.role === "user" ? "user" : "ai", m.content),
+            );
+          } else {
+            chatBox.innerHTML = `<div class="max-w-2xl bg-slate-900 border border-slate-800 rounded-2xl p-4 text-sm text-slate-300">Namaste! PDF upload karein ya seedha sawal puchein.</div>`;
+          }
+        } catch (err) {
+          console.log("History load skipped:", err.message);
+        }
+      }
+
+      async function loadSessions() {
+        try {
+          const res = await apiFetch(`${API_BASE}/api/sessions`, {
+            headers: authHeaders(),
+          });
+          const data = await res.json();
+          const listEl = document.getElementById("sessionsList");
+          if (!listEl) return;
+          listEl.innerHTML = "";
+
+          (data.sessions || []).forEach((s) => {
+            const btn = document.createElement("button");
+            const isActive = s.session_id === SESSION_ID;
+            btn.className = `w-full text-left px-3 py-2 rounded-lg text-xs truncate transition ${
+              isActive
+                ? "bg-slate-800 text-blue-400 border border-slate-700 font-semibold"
+                : "text-slate-300 hover:bg-slate-800/60"
+            }`;
+            btn.innerText = s.title;
+            btn.onclick = () => switchSession(s.session_id);
+            listEl.appendChild(btn);
+          });
+        } catch (err) {
+          console.log("Sessions load skipped:", err.message);
+        }
+      }
+
+      async function switchSession(newSessionId) {
+        SESSION_ID = newSessionId;
+        localStorage.setItem("documind_session_id", SESSION_ID);
+        await loadPreviousHistory();
+        await loadSessions();
+      }
+
+      function createNewChat() {
+        SESSION_ID =
+          "user_session_" + Math.random().toString(36).substring(2, 9);
+        localStorage.setItem("documind_session_id", SESSION_ID);
+        chatBox.innerHTML = `<div class="max-w-2xl bg-slate-900 border border-slate-800 rounded-2xl p-4 text-sm text-slate-300">Nayi chat shuru ho gayi hai! Koi bhi sawal puchein.</div>`;
+        loadSessions();
+      }
+
+      async function uploadPDF() {
+        const fileInput = document.getElementById("pdfFileInput");
+        const statusEl = document.getElementById("uploadStatus");
+        const btn = document.getElementById("uploadBtn");
+        if (!fileInput.files.length)
+          return alert("Pehle koi .pdf file select karein!");
+
+        const formData = new FormData();
+        formData.append("file", fileInput.files[0]);
+
+        btn.disabled = true;
+        btn.innerText = "Indexing PDF...";
+        statusEl.classList.add("hidden");
+
+        try {
+          const res = await apiFetch(`${API_BASE}/api/upload-pdf`, {
+            method: "POST",
+            headers: authHeaders(false),
+            body: formData,
+          });
+          const data = await res.json();
+          if (!res.ok) throw new Error(data.detail || "Upload failed");
+
+          statusEl.innerText = "✅ " + data.message;
+          statusEl.classList.remove("hidden");
+        } catch (err) {
+          alert("Error: " + err.message);
+        } finally {
+          btn.disabled = false;
+          btn.innerText = "Index PDF into ChromaDB";
+        }
+      }
+
+      document
+        .getElementById("chatForm")
+        .addEventListener("submit", async (e) => {
+          e.preventDefault();
+          const input = document.getElementById("msgInput");
+          const sendBtn = document.getElementById("sendBtn");
+          const message = input.value.trim();
+          if (!message) return;
+
+          appendMessage("user", message);
+          input.value = "";
+          sendBtn.disabled = true;
+          sendBtn.innerText = "...";
+
+          try {
+            const res = await apiFetch(`${API_BASE}/api/chat`, {
+              method: "POST",
+              headers: authHeaders(),
+              body: JSON.stringify({ session_id: SESSION_ID, message }),
+            });
+            const data = await res.json();
+            if (!res.ok) {
+              const errMsg = Array.isArray(data.detail)
+                ? data.detail[0].msg
+                : data.detail;
+              throw new Error(errMsg || "Chat error");
+            }
+
+            appendMessage("ai", data.reply, data.tools_used, data.model_used);
+            loadSessions();
+          } catch (err) {
+            appendMessage("ai", "❌ Error: " + err.message);
+          } finally {
+            sendBtn.disabled = false;
+            sendBtn.innerText = "Send";
+          }
+        });
+
+      async function clearMemory() {
+        try {
+          await apiFetch(`${API_BASE}/api/chat/${SESSION_ID}`, {
+            method: "DELETE",
+            headers: authHeaders(),
+          });
+          chatBox.innerHTML = `<div class="max-w-2xl bg-slate-900 border border-slate-800 rounded-2xl p-4 text-sm text-amber-300">Memory clear kar di gayi hai! Nayi chat shuru karein.</div>`;
+          loadSessions();
+        } catch (err) {
+          console.log("Clear failed:", err.message);
+        }
+      }
+
+      window.addEventListener("DOMContentLoaded", updateAuthUI);
     </script>
   </body>
 </html>
