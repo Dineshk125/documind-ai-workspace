@@ -7,3 +7,5 @@ chromadb
 pypdf
 python-multipart
 asyncpg
+pyjwt
+bcrypt
