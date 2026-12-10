@@ -217,9 +217,6 @@ async def workspace_chat(
     await save_message(uid, request.session_id, "user", request.message)
     recent_history = await get_recent_history(uid, request.session_id, limit=10)
 
-    # ... (Gemini config & fallback loop same rahega, bas save_message mein uid pass karein) ...
-    # await save_message(uid, request.session_id, "model", reply_text)
-
     config = types.GenerateContentConfig(
         system_instruction=(
             "Tu 'DocuMind AI' hai — ek smart Full Stack Workspace Assistant. "
@@ -238,7 +235,7 @@ async def workspace_chat(
                 config=config,
             )
             reply_text = response.text or "No response generated."
-            await save_message(request.session_id, "model", reply_text)
+            await save_message(uid, request.session_id, "model", reply_text)
 
             used_tools = []
             if response.automatic_function_calling_history:
