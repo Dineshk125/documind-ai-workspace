@@ -465,24 +465,45 @@
           sendBtn.disabled = true;
           sendBtn.innerText = "...";
 
+          // 1. Pehle ek khali AI bubble banao jisme live text aayega
+          const wrapper = document.createElement("div");
+          wrapper.className = "flex justify-start";
+          const bubble = document.createElement("div");
+          bubble.className =
+            "max-w-2xl bg-slate-900 border border-slate-800 text-slate-100 rounded-2xl px-4 py-3 text-sm";
+          const contentDiv = document.createElement("div");
+          contentDiv.className = "markdown-body leading-relaxed";
+          contentDiv.innerText = "Thinking...";
+          bubble.appendChild(contentDiv);
+          wrapper.appendChild(bubble);
+          chatBox.appendChild(wrapper);
+          chatBox.scrollTop = chatBox.scrollHeight;
+
           try {
-            const res = await apiFetch(`${API_BASE}/api/chat`, {
+            const res = await apiFetch(`${API_BASE}/api/chat/stream`, {
               method: "POST",
               headers: authHeaders(),
               body: JSON.stringify({ session_id: SESSION_ID, message }),
             });
-            const data = await res.json();
-            if (!res.ok) {
-              const errMsg = Array.isArray(data.detail)
-                ? data.detail[0].msg
-                : data.detail;
-              throw new Error(errMsg || "Chat error");
+
+            if (!res.ok) throw new Error("Streaming failed");
+
+            // 2. ReadableStream se chunk-by-chunk text padho aur Markdown render karo
+            const reader = res.body.getReader();
+            const decoder = new TextDecoder("utf-8");
+            let fullText = "";
+
+            while (true) {
+              const { value, done } = await reader.read();
+              if (done) break;
+              fullText += decoder.decode(value, { stream: true });
+              contentDiv.innerHTML = DOMPurify.sanitize(marked.parse(fullText));
+              chatBox.scrollTop = chatBox.scrollHeight;
             }
 
-            appendMessage("ai", data.reply, data.tools_used, data.model_used);
             loadSessions();
           } catch (err) {
-            appendMessage("ai", "❌ Error: " + err.message);
+            contentDiv.innerText = "❌ Error: " + err.message;
           } finally {
             sendBtn.disabled = false;
             sendBtn.innerText = "Send";

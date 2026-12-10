@@ -12,6 +12,7 @@ from google.genai import types
 from google.genai.errors import APIError
 from fastapi.responses import FileResponse
 from fastapi import Depends
+from fastapi.responses import FileResponse, StreamingResponse
 from auth_utils import (
     hash_password,
     verify_password,
@@ -259,3 +260,44 @@ async def workspace_chat(
 async def reset_memory(session_id: str, current_user: dict = Depends(get_current_user)):
     await clear_session_history(current_user["user_id"], session_id)
     return {"status": "cleared"}
+
+
+@app.post("/api/chat/stream")
+async def workspace_chat_stream(
+    request: ChatRequest, current_user: dict = Depends(get_current_user)
+):
+    uid = current_user["user_id"]
+    await save_message(uid, request.session_id, "user", request.message)
+    recent_history = await get_recent_history(uid, request.session_id, limit=10)
+
+    config = types.GenerateContentConfig(
+        system_instruction=(
+            "Tu 'DocuMind AI' hai — ek smart Full Stack Workspace Assistant. "
+            "PDF ke sawalon ke liye 'search_uploaded_pdf' aur date/time ke liye 'get_current_datetime' use kar. "
+            "Hinglish mein crisp aur factual jawab de. Document ke baare mein kabhi andaza mat laga."
+        ),
+        tools=[search_uploaded_pdf, get_current_datetime],
+        temperature=0.0,
+    )
+
+    async def event_generator():
+        full_reply = ""
+        try:
+            stream = await gemini_client.aio.models.generate_content_stream(
+                model="gemini-2.5-flash",
+                contents=recent_history,
+                config=config,
+            )
+            async for chunk in stream:
+                if chunk.text:
+                    full_reply += chunk.text
+                    yield chunk.text
+        except APIError as e:
+            err_msg = f"\n\n❌ Model error: {e.message}"
+            full_reply += err_msg
+            yield err_msg
+        finally:
+            if full_reply.strip():
+                await save_message(uid, request.session_id, "model", full_reply)
+
+    return StreamingResponse(event_generator(), media_type="text/plain")
